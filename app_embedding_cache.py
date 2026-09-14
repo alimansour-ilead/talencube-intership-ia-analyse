@@ -201,7 +201,24 @@ def clear_tracking_state(session_key: str) -> None:
 # Avec Redis, n'importe quelle réplique peut créer, mettre à jour et
 # lire l'état d'un job — le 404 ne se produit plus jamais tant que le
 # job existe réellement.
-_JOB_TTL_SECONDS = 30 * 60  # 30 min — large marge sur les analyses les plus longues
+# ← FIX : porté à 4 heures, aligné sur la nouvelle limite d'attente
+# côté Java (InterviewAnalyseController, maxAttempts=4800 × 3s).
+# Confirmé nécessaire : le plafond d'upload (1 Go) peut représenter
+# plusieurs heures de contenu selon l'encodage — l'ancienne valeur
+# (30 min) aurait fait "oublier" le résultat par Redis avant même que
+# Java n'ait fini d'attendre pour une analyse aussi longue.
+# ← FIX : suppression complète de la limite de conservation, à la
+# demande explicite — plus aucune expiration automatique du résultat
+# d'un job, quelle que soit la durée de l'analyse.
+#
+# ⚠️ Compromis assumé, à garder en tête : si un job n'est JAMAIS
+# récupéré (upload abandonné, session jamais relue), son entrée
+# resterait indéfiniment dans Redis (ou en mémoire locale), sans
+# nettoyage automatique — accumulation possible avec le temps. Le
+# nettoyage périodique déjà présent côté Java
+# (InterviewAnalyseController, résultats "terminés mais jamais
+# récupérés") reste le seul filet de sécurité pour ce cas précis.
+_JOB_TTL_SECONDS = float('inf')
 _JOB_KEY_PREFIX  = "async_job:"
 
 # ← AJOUT : repli local en mémoire quand Redis est indisponible (ex:
@@ -227,8 +244,11 @@ def create_job(job_id: str) -> None:
             )
         return
     try:
-        _redis_client.setex(_JOB_KEY_PREFIX + job_id, _JOB_TTL_SECONDS,
-                            pickle.dumps({"status": "PROCESSING"}))
+        # ← set() au lieu de setex() : Redis n'accepte pas une
+        # expiration infinie — voir _JOB_TTL_SECONDS ci-dessus pour
+        # l'explication complète de ce choix.
+        _redis_client.set(_JOB_KEY_PREFIX + job_id,
+                          pickle.dumps({"status": "PROCESSING"}))
     except Exception as e:
         print(f"[AsyncJob] Erreur create: {e}")
 
@@ -244,8 +264,11 @@ def complete_job(job_id: str, payload: dict, status_code: int) -> None:
             )
         return
     try:
-        _redis_client.setex(_JOB_KEY_PREFIX + job_id, _JOB_TTL_SECONDS,
-                            pickle.dumps({
+        # ← set() au lieu de setex() : Redis n'accepte pas une
+        # expiration infinie — voir _JOB_TTL_SECONDS pour l'explication
+        # complète de ce choix.
+        _redis_client.set(_JOB_KEY_PREFIX + job_id,
+                          pickle.dumps({
                                 "status": "DONE",
                                 "payload": payload,
                                 "status_code": status_code
