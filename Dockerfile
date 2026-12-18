@@ -53,7 +53,7 @@ ARG CACHEBUST=1
 # RUN pip install --no-cache-dir -r requirements_face.txt
 
 # [CV] dépendances du service CV
-COPY requirements_cv.txt .
+COPY cv/requirements_cv.txt .
 RUN pip install --no-cache-dir -r requirements_cv.txt
 
 # ── Ancien service : torch / moviepy / mediapipe / cascades OpenCV (commenté) ──
@@ -134,8 +134,8 @@ RUN pip install --no-cache-dir -r requirements_cv.txt
 # ── Vérification faciale : uniquement les 2 fichiers nécessaires ──
 # COPY main_face.py face_verification.py ./
 
-# [CV] code du service CV
-COPY app ./app
+# [CV] code du service CV (dossier cv/)
+COPY cv/app ./app
 
 ENV CV_CACHE_DIR=/data/cache \
     CV_TOKEN_DB=/data/cache/tokens.db \
