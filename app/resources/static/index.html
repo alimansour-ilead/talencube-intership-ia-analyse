@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CV Pro — Générateur de CV Entreprise (Groq AI)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-5xl mx-auto px-4 py-10">
+    <header class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold text-slate-900">CV Pro <span class="text-indigo-600">Groq AI</span></h1>
+        <p class="text-slate-600 mt-1">
+          Importez des CV et le template de votre entreprise pour générer un CV adapté au poste visé et à la description de poste de chaque offre.
+        </p>
+      </div>
+      <a href="/api/sample-template"
+         class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-100 shadow-sm">
+        Télécharger un template exemple (.docx)
+      </a>
+    </header>
+
+    <section id="tokenPanel" class="mb-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold text-slate-900">Consommation de tokens</h2>
+        <label class="text-xs text-slate-600 flex items-center gap-2">Client
+          <input id="clientId" type="text" placeholder="default" maxlength="64"
+                 class="px-2 py-1 rounded border border-slate-300 text-sm w-40" />
+        </label>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-4 mt-3 text-sm">
+        <div><div class="flex justify-between text-slate-600"><span>Aujourd'hui</span><span id="tokDay">—</span></div>
+          <div class="h-2 bg-slate-100 rounded mt-1"><div id="tokDayBar" class="h-2 rounded bg-indigo-500" style="width:0%"></div></div></div>
+        <div><div class="flex justify-between text-slate-600"><span>Ce mois</span><span id="tokMonth">—</span></div>
+          <div class="h-2 bg-slate-100 rounded mt-1"><div id="tokMonthBar" class="h-2 rounded bg-indigo-500" style="width:0%"></div></div></div>
+      </div>
+      <p id="tokProviders" class="text-xs text-slate-500 mt-2"></p>
+    </section>
+
+    <form id="cvForm" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-2">
+            1. CV du candidat (PDF, DOCX, TXT — multiple possible)
+          </label>
+          <input id="cvsInput" type="file" name="cvs" multiple accept=".pdf,.docx,.txt,.md" required
+                 class="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-300 rounded-lg p-2" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-2">
+            2. Template de l'entreprise (.docx ou .pdf)
+          </label>
+          <input id="templateInput" type="file" name="template" accept=".docx,.pdf" required
+                 class="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-300 rounded-lg p-2" />
+          <p class="mt-1 text-xs text-slate-500">Le template peut être un .docx (recommandé) ou un .pdf avec texte (converti automatiquement).</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label for="targetRole" class="block text-sm font-semibold text-slate-700 mb-2">
+            3. Poste visé *
+          </label>
+          <input id="targetRole" name="target_role" type="text" required
+                 placeholder="Ex : Développeur Full-Stack Python / React"
+                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <label for="groqKey" class="block text-sm font-semibold text-slate-700 mb-2">
+            4. Clé API Groq (optionnel si configurée dans .env)
+          </label>
+          <input id="groqKey" name="groq_api_key" type="password"
+                 placeholder="gsk_..."
+                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+
+      <div>
+        <label for="jobDesc" class="block text-sm font-semibold text-slate-700 mb-2">
+          5. Description du poste (recommandé) — le CV est adapté à chaque offre
+        </label>
+        <textarea id="jobDesc" name="job_description" rows="3"
+                  placeholder="Collez ici l'offre d'emploi ou les mots-clés importants..."
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        <p class="mt-1 text-xs text-slate-500">
+          Le CV peut être modifié selon chaque description de poste : résumé, compétences clés et puces les plus pertinentes
+          sont mises en avant, avec le vocabulaire de l'offre. Seules les informations présentes dans le CV d'origine sont
+          utilisées — rien n'est inventé. Relancez la génération avec une autre offre pour obtenir une autre version.
+        </p>
+      </div>
+
+      <div class="max-w-xl">
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" id="anonymize" name="anonymize" value="true"
+                 class="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+          <span>
+            <span class="block text-sm font-semibold text-slate-700">CV anonyme</span>
+            <span class="block text-xs text-slate-500">Le nom est remplacé par ses initiales (ex. « M. M. ») et le téléphone et l’e-mail sont retirés. Si la case n’est pas cochée, le nom reste tel qu’il est dans le CV.</span>
+          </span>
+        </label>
+      </div>
+
+      <div class="max-w-sm">
+        <label for="maxPages" class="block text-sm font-semibold text-slate-700 mb-2">
+          6. Nombre maximal de pages
+        </label>
+        <select id="maxPages" name="max_pages"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="0" selected>Automatique (selon le contenu)</option>
+          <option value="1">1 page</option>
+          <option value="2">2 pages</option>
+          <option value="3">3 pages</option>
+          <option value="4">4 pages</option>
+          <option value="5">5 pages</option>
+        </select>
+        <p class="mt-1 text-xs text-slate-500">C’est un maximum : le CV peut tenir sur moins de pages. Aucune page blanche n’est ajoutée.</p>
+      </div>
+
+      <div class="flex items-center justify-between pt-2">
+        <span id="statusText" class="text-sm text-slate-500"></span>
+        <button id="submitBtn" type="submit"
+                class="px-6 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 disabled:opacity-50 transition">
+          Générer le CV adapté
+        </button>
+      </div>
+    </form>
+
+    <div id="errorBox" class="hidden mt-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm"></div>
+
+    <section id="resultSection" class="hidden mt-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">CV généré avec succès</h2>
+          <p id="resultSubtitle" class="text-sm text-slate-600"></p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button id="downloadBtn"
+                  class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition">
+            Télécharger (.docx)
+          </button>
+          <button id="downloadPdfBtn"
+                  class="px-5 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm hover:bg-rose-700 transition">
+            Télécharger (.pdf)
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-sm font-semibold text-slate-700 mb-2">Aperçu des données extraites et adaptées :</h3>
+        <pre id="jsonPreview" class="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs overflow-x-auto max-h-96"></pre>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const form = document.getElementById("cvForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusText = document.getElementById("statusText");
+    const errorBox = document.getElementById("errorBox");
+    const resultSection = document.getElementById("resultSection");
+    const resultSubtitle = document.getElementById("resultSubtitle");
+    const jsonPreview = document.getElementById("jsonPreview");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const downloadPdfBtn = document.getElementById("downloadPdfBtn");
+
+    let latestDocxBase64 = null;
+    let latestFilename = "CV_genere.docx";
+    let latestPdfBase64 = null;
+    let latestPdfFilename = "CV_genere.pdf";
+
+    const fmt = (n) => Number(n || 0).toLocaleString("fr-FR");
+    const clientInput = document.getElementById("clientId");
+    try { clientInput.value = localStorage.getItem("cvClientId") || ""; } catch (e) {}
+    const clientHeaders = () => (clientInput.value.trim() ? { "X-Client-Id": clientInput.value.trim() } : {});
+
+    async function refreshTokens() {
+      try {
+        try { localStorage.setItem("cvClientId", clientInput.value.trim()); } catch (e) {}
+        const res = await fetch("/api/usage", { headers: clientHeaders() });
+        const all = await res.json();
+        const u = Object.values(all)[0] || { used: { daily: 0, monthly: 0 }, limits: { daily: 0, monthly: 0 }, by_provider_this_month: {} };
+        for (const [key, id] of [["daily", "tok"+"Day"], ["monthly", "tokMonth"]]) {
+          const used = u.used[key], limit = u.limits[key];
+          document.getElementById(id).textContent = limit ? `${fmt(used)} / ${fmt(limit)}` : `${fmt(used)} (illimité)`;
+          const bar = document.getElementById(id + "Bar");
+          const pct = limit ? Math.min(100, Math.round(100 * used / limit)) : 0;
+          bar.style.width = pct + "%";
+          bar.className = "h-2 rounded " + (pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-indigo-500");
+        }
+        const prov = Object.entries(u.by_provider_this_month || {})
+          .map(([k, v]) => `${k} : ${fmt(v.total)} tokens (${fmt(v.prompt)} entrée + ${fmt(v.completion)} sortie, ${v.calls} appels)`);
+        document.getElementById("tokProviders").textContent = prov.length ? "Ce mois — " + prov.join(" · ") : "Aucune consommation ce mois-ci.";
+      } catch (e) { document.getElementById("tokProviders").textContent = "Compteur indisponible."; }
+    }
+    clientInput.addEventListener("change", refreshTokens);
+    refreshTokens();
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.classList.add("hidden");
+      resultSection.classList.add("hidden");
+      submitBtn.disabled = true;
+      statusText.textContent = "Analyse et adaptation avec Groq AI en cours...";
+
+      try {
+        const formData = new FormData(form);
+        const res = await fetch("/api/generate", { method: "POST", body: formData, headers: clientHeaders() });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.detail || "Erreur inconnue");
+        }
+
+        latestDocxBase64 = data.docx_base64;
+        latestFilename = data.filename;
+        latestPdfBase64 = data.pdf_base64;
+        latestPdfFilename = data.pdf_filename || "CV_genere.pdf";
+        downloadPdfBtn.classList.remove("hidden");   // toujours proposé : converti à la demande si besoin
+        const pageInfo = data.page_count ? ` · ${data.page_count} page${data.page_count > 1 ? "s" : ""}` : "";
+        const limitInfo = data.max_pages && data.page_count > data.max_pages
+          ? ` (limite de ${data.max_pages} pages impossible à atteindre sans réduire davantage le texte)`
+          : data.max_pages && data.page_count < data.max_pages
+            ? ` (maximum demandé : ${data.max_pages}; le contenu tient sur ${data.page_count}, sans page blanche ajoutée)`
+            : "";
+        const v = data.validation || {};
+        const problems = [];
+        (v.errors || []).slice(0, 5).forEach((i) => problems.push(`${i.field} : ${i.message}`));
+        if ((data.blank_pages || []).length) problems.push(`page(s) blanche(s) : ${data.blank_pages.join(", ")}`);
+        (data.notes || []).forEach((n) => problems.push(n));
+        const reviewInfo = data.status === "ok"
+          ? " · contrôles automatiques : aucun écart détecté"
+          : ` · À VÉRIFIER : ${problems.join(" | ") || "voir le détail"}`;
+        resultSubtitle.textContent = `Fichier prêt : ${data.filename}${pageInfo}${limitInfo}${reviewInfo}`;
+        jsonPreview.textContent = JSON.stringify(data.tailored_cv, null, 2);
+        resultSection.classList.remove("hidden");
+        statusText.textContent = "Terminé !";
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.remove("hidden");
+        statusText.textContent = "";
+      } finally {
+        submitBtn.disabled = false;
+        refreshTokens();
+      }
+    });
+
+    function downloadBase64File(base64Data, mimeType, fileName) {
+      if (!base64Data) return;
+      const byteChars = atob(base64Data);
+      const byteNumbers = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+      }
+      const blob = new Blob([new Uint8Array(byteNumbers)], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    downloadBtn.addEventListener("click", () => {
+      downloadBase64File(
+        latestDocxBase64,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        latestFilename
+      );
+    });
+
+    downloadPdfBtn.addEventListener("click", async () => {
+      if (latestPdfBase64) {
+        downloadBase64File(latestPdfBase64, "application/pdf", latestPdfFilename);
+        return;
+      }
+      const label = downloadPdfBtn.textContent;
+      downloadPdfBtn.disabled = true;
+      downloadPdfBtn.textContent = "Conversion en PDF…";
+      try {
+        const body = new FormData();
+        body.append("docx_base64", latestDocxBase64);
+        body.append("filename", latestPdfFilename);
+        const res = await fetch("/api/convert-pdf", { method: "POST", body });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "Conversion PDF impossible.");
+        }
+        const blob = await res.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = latestPdfFilename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } catch (e) {
+        errorBox.textContent = e.message;
+        errorBox.classList.remove("hidden");
+      } finally {
+        downloadPdfBtn.disabled = false;
+        downloadPdfBtn.textContent = label;
+      }
+    });
+  </script>
+</body>
+</html>

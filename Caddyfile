@@ -1,0 +1,17 @@
+# Variante VPS uniquement (inutile sur Railway, qui fournit déjà le HTTPS).
+# L'authentification est faite par l'application elle-même (token Spring) : pas de basic_auth ici,
+# il bloquerait les appels du front Angular.
+{$DOMAIN} {
+	encode gzip
+
+	request_body {
+		max_size 50MB
+	}
+
+	reverse_proxy app:8000 {
+		transport http {
+			response_header_timeout 300s
+			read_timeout 300s
+		}
+	}
+}

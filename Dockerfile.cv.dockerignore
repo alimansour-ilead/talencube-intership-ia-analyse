@@ -1,0 +1,6 @@
+# Contexte de build minimal : on n'envoie que le projet CV (le reste du dossier contient l'ancien service, des modèles de plusieurs Mo, etc.)
+*
+!app
+!requirements_cv.txt
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,13 @@
+# Secrets et environnements locaux
+.env
+.env.*
+!.env.example
+.venv/
+.venv-cv/
+# Caches
+__pycache__/
+*.pyc
+.cache/
+.pytest_cache/
+# Fichiers à supprimer à la main
+_to_delete/
