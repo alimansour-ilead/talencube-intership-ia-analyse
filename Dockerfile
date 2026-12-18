@@ -1,25 +1,43 @@
 # ═══════════════════════════════════════════════════════════════
-# MODE : VÉRIFICATION FACIALE UNIQUEMENT (main_face.py)
-# L'ancien service d'analyse d'entretiens (main.py, torch, moviepy, mediapipe,
-# buffalo_sc/m, ...) est COMMENTÉ ci-dessous, pas supprimé.
-# Pour le relancer plus tard : voir Dockerfile.integrated, ou décommentez ces blocs
-# et remettez l'ancien CMD.
+# DOCKERFILE UNIQUE DU DÉPÔT — plusieurs services, un seul fichier.
+#
+# SERVICE ACTIF : CV Pro (génération de CV dans un template) → app.main:app
+# Vérification faciale (main_face.py) et ancien service d'analyse (main.py) :
+# COMMENTÉS (pas supprimés). Pour en réactiver un : décommenter ses blocs
+# marqués [FACE] / [ANCIEN] et commenter les blocs [CV] (voir docs/INTEGRATION.md).
 # ═══════════════════════════════════════════════════════════════
 
 FROM python:3.11-slim
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 \
-    libglib2.0-0 \
-    libgomp1 \
-    # libsm6 / libxext6 : inutiles avec opencv-python-headless (ancien service)
+# [FACE] paquets système de la vérification faciale (commentés)
+# RUN apt-get update && apt-get install -y --no-install-recommends \
+#     libgl1 \
+#     libglib2.0-0 \
+#     libgomp1 \
+#     # libsm6 / libxext6 : inutiles avec opencv-python-headless (ancien service)
 #     libsm6 \
 #     libxext6 \
-    build-essential \
-    curl \
-    unzip \
+#     build-essential \
+#     curl \
+#     unzip \
+#     && rm -rf /var/lib/apt/lists/*
+
+# [CV] LibreOffice (DOCX -> PDF, comptage des pages), Tesseract + français (OCR),
+# poppler (pdf2image), polices métriquement compatibles Calibri/Arial/Cambria.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libreoffice-writer \
+        tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
+        poppler-utils \
+        libglib2.0-0 \
+        fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
+    && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
+
+# [CV] Utilisateur non-root (LibreOffice a besoin d'un HOME inscriptible)
+RUN useradd --create-home --uid 1000 cvpro \
+    && mkdir -p /data/cache && chown -R cvpro:cvpro /data
+
 
 # ← Casse le cache Docker à partir d'ici — change la valeur ci-dessous
 # à chaque fois qu'un rebuild complet est nécessaire (ex: nouvelles
@@ -30,9 +48,13 @@ ARG CACHEBUST=1
 # ── Ancien service : requirements complets (commenté) ──
 # COPY requirements.txt .
 
-# ── Vérification faciale : dépendances légères (fastapi, insightface, onnxruntime, opencv, pymupdf) ──
-COPY requirements_face.txt .
-RUN pip install --no-cache-dir -r requirements_face.txt
+# ── [FACE] Vérification faciale : dépendances légères (fastapi, insightface, onnxruntime, opencv, pymupdf) ──
+# COPY requirements_face.txt .
+# RUN pip install --no-cache-dir -r requirements_face.txt
+
+# [CV] dépendances du service CV
+COPY requirements_cv.txt .
+RUN pip install --no-cache-dir -r requirements_cv.txt
 
 # ── Ancien service : torch / moviepy / mediapipe / cascades OpenCV (commenté) ──
 # RUN pip install --no-cache-dir torch torchvision torchaudio \
@@ -97,19 +119,34 @@ RUN pip install --no-cache-dir -r requirements_face.txt
 
 # ── Vérification faciale : préchargement de buffalo_l À LA CONSTRUCTION ──
 # Évite le téléchargement réseau au démarrage du conteneur sur Railway.
-RUN mkdir -p /root/.insightface/models/buffalo_l /tmp/extract_l && \
-    curl -L -o /tmp/buffalo_l.zip \
-    https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip && \
-    unzip -q /tmp/buffalo_l.zip -d /tmp/extract_l && \
-    find /tmp/extract_l -name "*.onnx" -exec mv {} /root/.insightface/models/buffalo_l/ \; && \
-    rm -rf /tmp/buffalo_l.zip /tmp/extract_l && \
-    ls -la /root/.insightface/models/buffalo_l/
+# RUN mkdir -p /root/.insightface/models/buffalo_l /tmp/extract_l && \
+#     curl -L -o /tmp/buffalo_l.zip \
+#     https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip && \
+#     unzip -q /tmp/buffalo_l.zip -d /tmp/extract_l && \
+#     find /tmp/extract_l -name "*.onnx" -exec mv {} /root/.insightface/models/buffalo_l/ \; && \
+#     rm -rf /tmp/buffalo_l.zip /tmp/extract_l && \
+#     ls -la /root/.insightface/models/buffalo_l/
+
 
 # ── Ancien service : copie de tout le code (commenté) ──
 # COPY . .
 
 # ── Vérification faciale : uniquement les 2 fichiers nécessaires ──
-COPY main_face.py face_verification.py ./
+# COPY main_face.py face_verification.py ./
+
+# [CV] code du service CV
+COPY app ./app
+
+ENV CV_CACHE_DIR=/data/cache \
+    CV_TOKEN_DB=/data/cache/tokens.db \
+    UVICORN_WORKERS=2 \
+    PYTHONUNBUFFERED=1
+
+USER cvpro
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=15s --start-period=30s --retries=5 \
+    CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.getenv('PORT','8000'), timeout=10)"
 
 # ← models/vit_emotion.onnx n'est PAS généré ici (à la construction)
 # — confirmé en production que ça échouait systématiquement (réseau
@@ -127,4 +164,8 @@ COPY main_face.py face_verification.py ./
 # CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
 
 # ── Vérification faciale ──
-CMD ["sh", "-c", "uvicorn main_face:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# ── [FACE] Vérification faciale (commenté) ──
+# CMD ["sh", "-c", "uvicorn main_face:app --host 0.0.0.0 --port ${PORT:-8000}"]
+
+# ── [CV] Service actif (Railway fournit $PORT ; 8000 par défaut) ──
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${UVICORN_WORKERS} --proxy-headers --forwarded-allow-ips='*'"]
