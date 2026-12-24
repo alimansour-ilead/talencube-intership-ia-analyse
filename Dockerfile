@@ -141,6 +141,15 @@ ENV CV_CACHE_DIR=/data/cache \
     PYTHONUNBUFFERED=1
 
 USER cvpro
+
+# [FACE] Modèle buffalo_l (~280 Mo) téléchargé À LA CONSTRUCTION, dans le dossier de cvpro (/home/cvpro/.insightface) :
+# le démarrage du conteneur n'a plus besoin du réseau (ce téléchargement échouait au runtime sur Railway).
+# Non bloquant : si le réseau du build refuse, l'image se construit quand même (le CV n'en dépend pas)
+# et le modèle sera téléchargé à la 1re requête face, comme avant.
+RUN python -c "from insightface.app import FaceAnalysis; FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])" \
+    && echo "Modèle buffalo_l préchargé" \
+    || echo "ATTENTION : préchargement buffalo_l ignoré (réseau du build) — il sera téléchargé au 1er appel face"
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=15s --start-period=30s --retries=5 \
@@ -166,4 +175,6 @@ HEALTHCHECK --interval=30s --timeout=15s --start-period=30s --retries=5 \
 # CMD ["sh", "-c", "uvicorn main_face:app --host 0.0.0.0 --port ${PORT:-8000}"]
 
 # ── [CV] Service actif (Railway fournit $PORT ; 8000 par défaut) ──
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${UVICORN_WORKERS} --proxy-headers --forwarded-allow-ips='*'"]
+# Chaque worker charge son propre exemplaire du modèle de visage (~500 Mo de mémoire) : avec le module face actif,
+# on force 1 worker. Sans face, UVICORN_WORKERS (défaut 2) s'applique.
+CMD ["sh", "-c", "W=${UVICORN_WORKERS:-2}; case \",$(echo ${ENABLED_MODULES:-cv} | tr -d ' '),\" in *,face,*) W=1;; esac; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers $W --proxy-headers --forwarded-allow-ips='*'"]
