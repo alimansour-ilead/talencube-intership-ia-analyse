@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libreoffice-writer \
         tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
         poppler-utils \
-        libglib2.0-0 \
+        libglib2.0-0 libgomp1 build-essential \
         fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
@@ -46,22 +46,20 @@ RUN useradd --create-home --uid 1000 cvpro \
 ARG CACHEBUST=1
 
 # ── Ancien service : requirements complets (commenté) ──
-# COPY requirements.txt .
+# COPY requirements_ancien.txt .
 
-# ── [FACE] Vérification faciale : dépendances légères (fastapi, insightface, onnxruntime, opencv, pymupdf) ──
-# COPY requirements_face.txt .
-# RUN pip install --no-cache-dir -r requirements_face.txt
+# [FACE] ses dépendances (insightface, onnxruntime, pymupdf) sont dans requirements.txt : un seul fichier pour tous les modules.
 
-# [CV] dépendances du service CV
-COPY requirements_cv.txt .
-RUN pip install --no-cache-dir -r requirements_cv.txt
+# [CV + FACE] dépendances de tous les modules (le module actif se choisit avec ENABLED_MODULES, défaut : cv)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 # ── Ancien service : torch / moviepy / mediapipe / cascades OpenCV (commenté) ──
 # RUN pip install --no-cache-dir torch torchvision torchaudio \
 #     --index-url https://download.pytorch.org/whl/cpu
 
 # RUN pip install --no-cache-dir "moviepy<2.0" && \
-#     pip install --no-cache-dir -r requirements.txt
+#     pip install --no-cache-dir -r requirements_ancien.txt
 
 # RUN python -c "import mediapipe; print('mediapipe version:', mediapipe.__version__); print('solutions disponible:', hasattr(mediapipe, 'solutions'))"
 

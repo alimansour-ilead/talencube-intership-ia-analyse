@@ -1,10 +1,6 @@
 # Contexte de build minimal : on n'envoie que ce que le Dockerfile copie (le dossier contient aussi des modèles de plusieurs Mo, etc.)
 *
 !app
-!requirements_cv.txt
-# [FACE] à garder si tu réactives la vérification faciale dans le Dockerfile
-!main_face.py
-!face_verification.py
-!requirements_face.txt
+!requirements.txt
 **/__pycache__
 **/*.pyc

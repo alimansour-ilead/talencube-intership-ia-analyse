@@ -41,7 +41,7 @@ Aucun appel réseau n'est nécessaire, donc c'est rapide, et le service marche m
 ## 2. Côté Railway
 
 1. Crée un projet, puis « Deploy from GitHub repo » avec ce projet. Railway détecte le `Dockerfile`.
-2. Le `requirements_cv.txt` du projet contient déjà PyJWT et httpx.
+2. Le `requirements.txt` du projet contient déjà PyJWT et httpx.
 3. **Settings > Region** : une région Europe (Amsterdam).
 4. **Variables** : copie `.env.example` et remplis-le. Point d'attention : `CORS_ORIGINS` = URL exacte de ton front, `GROQ_API_KEY`, les variables `JWT_*` ou `SPRING_VALIDATE_URL`, `RAILWAY_RUN_UID=0`.
 5. **Volumes** : ajoute un volume monté sur `/data` (cache et compteur de tokens).

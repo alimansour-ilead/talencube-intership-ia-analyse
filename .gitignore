@@ -11,3 +11,7 @@ __pycache__/
 .pytest_cache/
 # Fichiers à supprimer à la main
 _to_delete/
+
+# Photos de calibration (données personnelles) : ne jamais versionner
+calibration_data/
+scores*.csv

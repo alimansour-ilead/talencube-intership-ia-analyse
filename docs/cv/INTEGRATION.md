@@ -5,7 +5,7 @@ talencube-intership-ia-analyse/
 ├─ app/                  NOUVEAU : un seul main, un dossier par module
 │  ├─ main.py  config/  security/  common/
 │  └─ cv/                module CV (controller + service)
-├─ tests/  docs/cv/  requirements_cv.txt  pytest_cv.ini  .env.example  Caddyfile  docker-compose.cv.yml  README_CV.md
+├─ tests/  docs/cv/  requirements.txt  pytest_cv.ini  .env.example  Caddyfile  docker-compose.cv.yml  README_CV.md
 ├─ Dockerfile  .dockerignore  .gitignore       partagés (un seul Dockerfile pour tous les modules)
 └─ main.py, main_face.py, face_verification.py …   anciens services (inactifs)
 ```
@@ -17,7 +17,7 @@ talencube-intership-ia-analyse/
 ```powershell
 python -m venv .venv-cv
 .venv-cv\Scripts\activate
-pip install -r requirements_cv.txt
+pip install -r requirements.txt
 copy .env.example .env      # GROQ_API_KEY, AUTH_MODE=off, CORS_ORIGINS=http://localhost:4200
 uvicorn app.main:app --port 8000
 ```
