@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libreoffice-writer \
         tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
         poppler-utils \
-        libglib2.0-0 libgomp1 build-essential \
+        libglib2.0-0 libgl1 libgomp1 build-essential \
         fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
@@ -52,7 +52,14 @@ ARG CACHEBUST=1
 
 # [CV + FACE] dépendances de tous les modules (le module actif se choisit avec ENABLED_MODULES, défaut : cv)
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# insightface installe aussi « opencv-python » (version avec interface graphique, qui exige libGL.so.1, absente de
+# python:3.11-slim) : il écrase « opencv-python-headless » et fait planter « import cv2 » au démarrage.
+# On réinstalle donc UNIQUEMENT la version headless, puis on vérifie l'import : si ça casse, c'est le BUILD qui
+# échoue (Railway garde alors l'ancien déploiement) au lieu d'un service planté en production.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y opencv-python opencv-python-headless \
+    && pip install --no-cache-dir opencv-python-headless \
+    && python -c "import cv2, numpy; print('cv2', cv2.__version__, 'numpy', numpy.__version__)"
 
 # ── Ancien service : torch / moviepy / mediapipe / cascades OpenCV (commenté) ──
 # RUN pip install --no-cache-dir torch torchvision torchaudio \
